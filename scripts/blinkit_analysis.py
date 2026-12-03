@@ -1,863 +1,654 @@
 """
-BlinkIT Grocery Sales Analysis - End-to-End Analytics Engine
-============================================================
-Company: Sapphire IQ
-Domain: Retail & Grocery Sales Analytics
-Author: Data Analyst (Ram) / Antigravity Agent
-Tools: Python, Pandas, NumPy, Matplotlib, Seaborn
+BlinkIT Grocery Sales Analysis (Sapphire IQ Project Brief)
+----------------------------------------------------------
+Executes ONLY the 4 Objectives and 16 Tasks specified in the project brief:
+  - Objective 1 (1.1-1.4): Understand the Business and Its Sales Performance
+  - Objective 2 (2.1-2.4): Make Sure the Available Information Is Reliable
+  - Objective 3 (3.1-3.4): Find Out What Is Driving Better Sales Performance
+  - Objective 4 (4.1-4.4): Help Management Make Better Business Decisions
 
-This script implements all 4 Objectives and 16 Tasks specified in the project brief:
-- Objective 1: Understand the Business and Its Sales Performance (Tasks 1.1 - 1.4)
-- Objective 2: Make Sure the Available Information Is Reliable (Tasks 2.1 - 2.4)
-- Objective 3: Find Out What Is Driving Better Sales Performance (Tasks 3.1 - 3.4)
-- Objective 4: Help Management Make Better Business Decisions (Tasks 4.1 - 4.4)
+Outputs:
+  - Cleaned CSV & Excel datasets in data/processed/
+  - Pie, Circular (Donut), and Bar charts in reports/figures/
+  - Execution summary log in reports/execution_log.txt
+  - Terminal execution screenshots in reports/execution_screenshots/
 """
 
+import io
 import os
 import sys
+from pathlib import Path
+
+import matplotlib
+matplotlib.use("Agg")
+import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
-import matplotlib.pyplot as plt
 import seaborn as sns
-from PIL import Image, ImageDraw, ImageFont
 
-# Set visualization styles
-plt.style.use('seaborn-v0_8-whitegrid' if 'seaborn-v0_8-whitegrid' in plt.style.available else 'default')
-plt.rcParams['font.sans-serif'] = 'Arial'
-plt.rcParams['font.family'] = 'sans-serif'
-plt.rcParams['figure.dpi'] = 300
-plt.rcParams['savefig.dpi'] = 300
-plt.rcParams['axes.titlesize'] = 14
-plt.rcParams['axes.titleweight'] = 'bold'
-plt.rcParams['axes.labelsize'] = 11
-plt.rcParams['axes.labelweight'] = 'bold'
-plt.rcParams['xtick.labelsize'] = 10
-plt.rcParams['ytick.labelsize'] = 10
-plt.rcParams['legend.fontsize'] = 10
+# ---------------------------------------------------------------------------
+# Project Paths & Visual Styling
+# ---------------------------------------------------------------------------
+BASE_DIR = Path(__file__).resolve().parent.parent
+RAW_CSV = BASE_DIR / "data" / "raw" / "BlinkIT_Grocery_Data.csv"
+RAW_XLSX = BASE_DIR / "data" / "raw" / "BlinkIT_Grocery_Data.xlsx"
+PROCESSED_CSV = BASE_DIR / "data" / "processed" / "BlinkIT_Grocery_Data_Cleaned.csv"
+PROCESSED_XLSX = BASE_DIR / "data" / "processed" / "BlinkIT_Grocery_Data_Cleaned.xlsx"
+FIGURES_DIR = BASE_DIR / "reports" / "figures"
+SCREENSHOTS_DIR = BASE_DIR / "reports" / "execution_screenshots"
+LOG_PATH = BASE_DIR / "reports" / "execution_log.txt"
 
-# Color palette definition
-PRIMARY_COLOR = '#0C8346'      # Blinkit green
-SECONDARY_COLOR = '#F8CB46'    # Blinkit yellow
-ACCENT_BLUE = '#1E3A8A'
-ACCENT_RED = '#DC2626'
-PALETTE = ['#0C8346', '#F8CB46', '#2563EB', '#D97706', '#9333EA', '#06B6D4', '#EC4899', '#475569']
+FIGURES_DIR.mkdir(parents=True, exist_ok=True)
+SCREENSHOTS_DIR.mkdir(parents=True, exist_ok=True)
+PROCESSED_CSV.parent.mkdir(parents=True, exist_ok=True)
 
+sns.set_theme(style="whitegrid", context="notebook")
+plt.rcParams["figure.dpi"] = 150
+plt.rcParams["savefig.bbox"] = "tight"
+plt.rcParams["axes.titleweight"] = "bold"
 
-def ensure_directories():
-    """Ensure all required output folders exist."""
-    dirs = [
-        os.path.join('data', 'raw'),
-        os.path.join('data', 'processed'),
-        os.path.join('reports', 'figures'),
-        os.path.join('reports', 'execution_screenshots'),
-        'docs',
-        'notebooks'
-    ]
-    for d in dirs:
-        os.makedirs(d, exist_ok=True)
+BLINKIT_YELLOW = "#F8CB46"
+BLINKIT_GREEN = "#0C831F"
+BLINKIT_DARK = "#1E293B"
+BLINKIT_SLATE = "#64748B"
+PALETTE_WARM = ["#0C831F", "#16A34A", "#F8CB46", "#F59E0B", "#3B82F6", "#64748B"]
 
 
-def load_data(filepath=os.path.join('data', 'raw', 'BlinkIT_Grocery_Data.csv')):
-    """Load raw dataset."""
-    print("=" * 80)
-    print(f">> LOADING DATASET: {filepath}")
-    print("=" * 80)
-    if not os.path.exists(filepath):
-        # Fallback to excel if csv not ready
-        xlsx_path = filepath.replace('.csv', '.xlsx')
-        if os.path.exists(xlsx_path):
-            df = pd.read_excel(xlsx_path)
-            df.to_csv(filepath, index=False)
-        else:
-            raise FileNotFoundError(f"Cannot find dataset at {filepath} or {xlsx_path}")
-    else:
-        df = pd.read_csv(filepath)
-    print(f"Dataset successfully loaded. Total rows: {df.shape[0]:,}, Total columns: {df.shape[1]}")
-    return df
+def load_raw_data() -> pd.DataFrame:
+    """Load raw dataset from CSV (creating CSV from Excel if missing)."""
+    if not RAW_CSV.exists() and RAW_XLSX.exists():
+        df_xlsx = pd.read_excel(RAW_XLSX)
+        df_xlsx.to_csv(RAW_CSV, index=False)
+    return pd.read_csv(RAW_CSV)
 
 
-# ==============================================================================
-# OBJECTIVE 1: Understand the Business and Its Sales Performance
-# ==============================================================================
+def print_header(title: str) -> None:
+    line = "=" * 78
+    print(f"\n{line}\n{title}\n{line}")
 
-def analyze_objective_1(df):
-    """
-    Task 1.1: Understand what types of products BlinkIT is selling.
-    Task 1.2: Understand the different types and locations of BlinkIT outlets.
-    Task 1.3: Understand how much BlinkIT is selling overall.
-    Task 1.4: Understand the overall customer rating and product performance.
-    """
-    print("\n" + "#" * 80)
-    print("OBJECTIVE 1: UNDERSTAND THE BUSINESS AND ITS SALES PERFORMANCE")
-    print("#" * 80)
 
-    # Task 1.1: Product Types
-    print("\n--- Task 1.1: Product Types Analysis ---")
-    product_types = df['Item Type'].value_counts()
-    print(f"Total Unique Product Types: {df['Item Type'].nunique()}")
-    print("Product Count by Category:")
-    for p_type, count in product_types.items():
-        pct = (count / len(df)) * 100
-        print(f"  - {p_type:<25}: {count:5,d} items ({pct:5.2f}%)")
+def draw_donut(ax, values, labels, colors, title, center_text):
+    """Helper to draw a clean Circular (Donut) chart with percentages."""
+    wedges, texts, autotexts = ax.pie(
+        values,
+        labels=labels,
+        colors=colors[: len(values)],
+        autopct="%1.1f%%",
+        startangle=140,
+        pctdistance=0.78,
+        wedgeprops={"width": 0.44, "edgecolor": "white", "linewidth": 2},
+    )
+    for autotext in autotexts:
+        autotext.set_color("white")
+        autotext.set_fontweight("bold")
+        autotext.set_fontsize(9)
+    ax.text(0, 0, center_text, ha="center", va="center", fontsize=10, fontweight="bold", color=BLINKIT_DARK)
+    ax.set_title(title, fontsize=12, pad=12)
 
-    # Task 1.2: Outlets & Locations
-    print("\n--- Task 1.2: Outlet Types, Locations & Sizes ---")
-    print(f"Total Unique Outlets: {df['Outlet Identifier'].nunique()}")
-    print("\nOutlet Type Distribution:")
-    for o_type, count in df['Outlet Type'].value_counts().items():
-        pct = (count / len(df)) * 100
-        print(f"  - {o_type:<25}: {count:5,d} ({pct:5.2f}%)")
 
-    print("\nOutlet Location Tier Distribution:")
-    for loc, count in df['Outlet Location Type'].value_counts().items():
-        pct = (count / len(df)) * 100
-        print(f"  - {loc:<25}: {count:5,d} ({pct:5.2f}%)")
+# ---------------------------------------------------------------------------
+# Objective 1: Understand the Business and Its Sales Performance
+# ---------------------------------------------------------------------------
+def objective_1_business_overview(df: pd.DataFrame) -> None:
+    print_header("OBJECTIVE 1: UNDERSTAND THE BUSINESS AND ITS SALES PERFORMANCE")
 
-    print("\nOutlet Size Distribution:")
-    for size, count in df['Outlet Size'].value_counts().items():
-        pct = (count / len(df)) * 100
-        print(f"  - {size:<25}: {count:5,d} ({pct:5.2f}%)")
+    # Task 1.1: Understand what types of products BlinkIT is selling
+    item_counts = df["Item Type"].value_counts()
+    unique_skus = df["Item Identifier"].nunique()
+    fat_raw = df["Item Fat Content"].value_counts()
+    print("[Task 1.1] Product Portfolio:")
+    print(f"  - Total Line Records : {len(df):,}")
+    print(f"  - Unique SKUs        : {unique_skus:,}")
+    print(f"  - Product Categories : {df['Item Type'].nunique()} Item Types")
+    print("  - Top 5 Item Types by Record Count:")
+    for name, cnt in item_counts.head(5).items():
+        print(f"      * {name:<25s}: {cnt:,}")
+    print(f"  - Raw Fat Content Labels: {dict(fat_raw)}")
 
-    print("\nOutlet Establishment Years:")
-    print(f"  Range: {df['Outlet Establishment Year'].min()} to {df['Outlet Establishment Year'].max()}")
-    print("  Year-wise Outlet Record Counts:")
-    for yr, count in df['Outlet Establishment Year'].value_counts().sort_index().items():
-        print(f"    * Year {yr}: {count:5,d} records")
+    # Task 1.2: Understand different types and locations of BlinkIT outlets
+    print("\n[Task 1.2] Outlet Network Overview:")
+    print(f"  - Total Outlets      : {df['Outlet Identifier'].nunique()}")
+    print(f"  - Outlet Types       : {dict(df['Outlet Type'].value_counts())}")
+    print(f"  - Outlet Locations   : {dict(df['Outlet Location Type'].value_counts())}")
+    print(f"  - Outlet Sizes       : {dict(df['Outlet Size'].value_counts())}")
+    print(f"  - Establishment Years: {sorted(df['Outlet Establishment Year'].unique().tolist())}")
 
-    # Task 1.3: Overall Sales
-    print("\n--- Task 1.3: Overall Sales Metrics ---")
-    total_sales = df['Sales'].sum()
-    avg_sales = df['Sales'].mean()
-    med_sales = df['Sales'].median()
-    std_sales = df['Sales'].std()
-    min_sales = df['Sales'].min()
-    max_sales = df['Sales'].max()
-    q25 = df['Sales'].quantile(0.25)
-    q75 = df['Sales'].quantile(0.75)
-    iqr = q75 - q25
+    # Task 1.3: Understand how much BlinkIT is selling overall
+    total_sales = df["Sales"].sum()
+    avg_sales = df["Sales"].mean()
+    med_sales = df["Sales"].median()
+    std_sales = df["Sales"].std()
+    min_sales = df["Sales"].min()
+    max_sales = df["Sales"].max()
+    print("\n[Task 1.3] Overall Sales Performance:")
+    print(f"  - Total Sales        : ${total_sales:,.2f}")
+    print(f"  - Average Item Sales : ${avg_sales:,.2f}")
+    print(f"  - Median Item Sales  : ${med_sales:,.2f}")
+    print(f"  - Std Dev Sales      : ${std_sales:,.2f}")
+    print(f"  - Min / Max Sales    : ${min_sales:,.2f} / ${max_sales:,.2f}")
 
-    print(f"  * Total Gross Sales Revenue: ${total_sales:,.2f}")
-    print(f"  * Average Sales per Item   : ${avg_sales:.2f}")
-    print(f"  * Median Sales per Item    : ${med_sales:.2f}")
-    print(f"  * Standard Deviation       : ${std_sales:.2f}")
-    print(f"  * Minimum Sales Recorded   : ${min_sales:.2f}")
-    print(f"  * Maximum Sales Recorded   : ${max_sales:.2f}")
-    print(f"  * 25th Percentile (Q1)     : ${q25:.2f}")
-    print(f"  * 75th Percentile (Q3)     : ${q75:.2f}")
-    print(f"  * Interquartile Range (IQR): ${iqr:.2f}")
+    # Task 1.4: Understand overall customer rating and product performance
+    avg_rating = df["Rating"].mean()
+    med_rating = df["Rating"].median()
+    print("\n[Task 1.4] Overall Customer Rating & Product Performance:")
+    print(f"  - Average Rating     : {avg_rating:.2f} / 5.00")
+    print(f"  - Median Rating      : {med_rating:.2f} / 5.00")
+    print(f"  - Rating Range       : {df['Rating'].min():.1f} to {df['Rating'].max():.1f}")
 
-    # Task 1.4: Customer Rating & Product Performance
-    print("\n--- Task 1.4: Overall Customer Rating & Performance ---")
-    avg_rating = df['Rating'].mean()
-    med_rating = df['Rating'].median()
-    std_rating = df['Rating'].std()
-    min_rating = df['Rating'].min()
-    max_rating = df['Rating'].max()
-
-    print(f"  * Overall Average Rating  : {avg_rating:.2f} / 5.0")
-    print(f"  * Median Rating           : {med_rating:.2f} / 5.0")
-    print(f"  * Rating Standard Dev     : {std_rating:.2f}")
-    print(f"  * Minimum Rating Recorded : {min_rating:.2f}")
-    print(f"  * Maximum Rating Recorded : {max_rating:.2f}")
-
-    rating_bins = pd.cut(df['Rating'], bins=[0, 2, 3, 4, 4.5, 5.0], labels=['1.0 - 2.0', '2.1 - 3.0', '3.1 - 4.0', '4.1 - 4.5', '4.6 - 5.0'])
-    print("\nCustomer Rating Tier Breakdown:")
-    for b, count in rating_bins.value_counts().sort_index().items():
-        pct = (count / len(df)) * 100
-        print(f"  - Rating [{b}]: {count:5,d} items ({pct:5.2f}%)")
-
-    # Generate Figures for Objective 1
-    # Figure 1: Item Type Sales Distribution
-    plt.figure(figsize=(12, 6))
-    item_sales = df.groupby('Item Type')['Sales'].sum().sort_values(ascending=False)
-    ax = sns.barplot(x=item_sales.values, y=item_sales.index, palette='crest')
-    plt.title('Objective 1: Total Sales Revenue by Item Type ($)', pad=15)
-    plt.xlabel('Total Sales ($)')
-    plt.ylabel('Product Category')
-    for i, v in enumerate(item_sales.values):
-        ax.text(v + 1500, i, f"${v:,.0f}", va='center', fontsize=9, fontweight='bold', color='#1E293B')
+    # Figure 1: Bar Chart of Product Types (Task 1.1)
+    fig, ax = plt.subplots(figsize=(11, 5.5))
+    order = item_counts.index
+    sns.barplot(
+        x=item_counts.values,
+        y=order,
+        hue=order,
+        palette="viridis",
+        legend=False,
+        ax=ax,
+    )
+    for idx, val in enumerate(item_counts.values):
+        ax.text(val + 12, idx, f"{val:,}", va="center", fontsize=9, fontweight="bold")
+    ax.set_title("Objective 1 (Task 1.1): Product Distribution Across 16 Item Types", fontsize=13)
+    ax.set_xlabel("Number of Product Records")
+    ax.set_ylabel("Item Type")
+    ax.set_xlim(0, item_counts.max() * 1.12)
     plt.tight_layout()
-    plt.savefig(os.path.join('reports', 'figures', 'fig01_item_type_sales_distribution.png'))
+    plt.savefig(FIGURES_DIR / "fig1_obj1_product_types_bar.png")
     plt.close()
 
-    # Figure 2: Outlet Type & Location Sales
-    fig, axes = plt.subplots(1, 2, figsize=(14, 5))
-    outlet_type_sales = df.groupby('Outlet Type')['Sales'].sum().sort_values(ascending=False)
-    sns.barplot(ax=axes[0], x=outlet_type_sales.index, y=outlet_type_sales.values, palette='viridis')
-    axes[0].set_title('Total Sales by Outlet Type ($)')
-    axes[0].set_ylabel('Total Sales ($)')
-    axes[0].set_xticklabels(axes[0].get_xticklabels(), rotation=20, ha='right')
-    for p in axes[0].patches:
-        axes[0].annotate(f"${p.get_height():,.0f}", (p.get_x() + p.get_width() / 2., p.get_height() * 0.9),
-                         ha='center', va='center', xytext=(0, 5), textcoords='offset points', color='white', fontweight='bold', fontsize=9)
+    # Figure 2: Pie Chart + Bar Chart for Outlet Network (Task 1.2)
+    fig, axes = plt.subplots(1, 2, figsize=(13, 5.5))
+    outlet_type_counts = df.groupby("Outlet Type")["Outlet Identifier"].nunique()
+    axes[0].pie(
+        outlet_type_counts.values,
+        labels=outlet_type_counts.index,
+        autopct="%1.1f%%",
+        startangle=120,
+        colors=PALETTE_WARM[: len(outlet_type_counts)],
+        wedgeprops={"edgecolor": "white", "linewidth": 2},
+    )
+    axes[0].set_title("Share of 10 Outlets by Outlet Type (Pie Chart)", fontsize=12)
 
-    loc_sales = df.groupby('Outlet Location Type')['Sales'].sum().loc[['Tier 1', 'Tier 2', 'Tier 3']]
-    sns.barplot(ax=axes[1], x=loc_sales.index, y=loc_sales.values, palette='mako')
-    axes[1].set_title('Total Sales by Location Tier ($)')
-    axes[1].set_ylabel('Total Sales ($)')
-    for p in axes[1].patches:
-        axes[1].annotate(f"${p.get_height():,.0f}", (p.get_x() + p.get_width() / 2., p.get_height() * 0.9),
-                         ha='center', va='center', xytext=(0, 5), textcoords='offset points', color='white', fontweight='bold', fontsize=9)
+    loc_counts = df["Outlet Location Type"].value_counts().sort_index()
+    sns.barplot(
+        x=loc_counts.index,
+        y=loc_counts.values,
+        hue=loc_counts.index,
+        palette=[BLINKIT_GREEN, BLINKIT_YELLOW, "#3B82F6"],
+        legend=False,
+        ax=axes[1],
+    )
+    for idx, val in enumerate(loc_counts.values):
+        axes[1].text(idx, val + 50, f"{val:,}", ha="center", fontsize=10, fontweight="bold")
+    axes[1].set_title("Product Records by Outlet Location Tier (Bar Chart)", fontsize=12)
+    axes[1].set_xlabel("Outlet Location Type")
+    axes[1].set_ylabel("Number of Records")
+    axes[1].set_ylim(0, loc_counts.max() * 1.15)
+    plt.suptitle("Objective 1 (Task 1.2): BlinkIT Outlet Types & Location Tiers", fontsize=14, fontweight="bold", y=1.02)
     plt.tight_layout()
-    plt.savefig(os.path.join('reports', 'figures', 'fig02_outlet_type_and_location_sales.png'))
+    plt.savefig(FIGURES_DIR / "fig2_obj1_outlet_overview_pie_bar.png")
     plt.close()
 
-    # Figure 3: Overall Sales Distribution
-    plt.figure(figsize=(10, 5))
-    sns.histplot(df['Sales'], kde=True, color='#0C8346', bins=40, line_kws={'linewidth': 2})
-    plt.axvline(avg_sales, color='red', linestyle='--', label=f'Mean Sales: ${avg_sales:.2f}')
-    plt.axvline(med_sales, color='blue', linestyle=':', label=f'Median Sales: ${med_sales:.2f}')
-    plt.title('Overall Item Sales Distribution & Density Curve')
-    plt.xlabel('Sales Value ($)')
-    plt.ylabel('Frequency Count')
-    plt.legend(frameon=True)
-    plt.tight_layout()
-    plt.savefig(os.path.join('reports', 'figures', 'fig03_overall_sales_distribution.png'))
-    plt.close()
-
-    # Figure 4: Customer Ratings Analysis
-    fig, axes = plt.subplots(1, 2, figsize=(14, 5))
-    sns.histplot(df['Rating'], bins=20, ax=axes[0], color='#F59E0B', kde=True)
-    axes[0].set_title('Customer Rating Distribution (1.0 to 5.0 Stars)')
-    axes[0].set_xlabel('Rating')
-    axes[0].set_ylabel('Frequency')
-    axes[0].axvline(avg_rating, color='darkred', linestyle='--', label=f'Mean Rating: {avg_rating:.2f}')
+    # Figure 3: Overall Sales & Customer Rating Overview (Tasks 1.3 & 1.4)
+    fig, axes = plt.subplots(1, 2, figsize=(13, 5))
+    axes[0].hist(df["Sales"], bins=25, color=BLINKIT_GREEN, edgecolor="white", alpha=0.88)
+    axes[0].axvline(avg_sales, color="crimson", linestyle="--", linewidth=2, label=f"Mean: ${avg_sales:.2f}")
+    axes[0].axvline(med_sales, color=BLINKIT_YELLOW, linestyle="-", linewidth=2, label=f"Median: ${med_sales:.2f}")
+    axes[0].set_title("Overall Item Sales Distribution (Bar Histogram)", fontsize=12)
+    axes[0].set_xlabel("Sales ($)")
+    axes[0].set_ylabel("Frequency")
     axes[0].legend()
 
-    rating_by_outlet = df.groupby('Outlet Type')['Rating'].mean().sort_values()
-    sns.barplot(ax=axes[1], x=rating_by_outlet.values, y=rating_by_outlet.index, palette='flare')
-    axes[1].set_title('Average Customer Rating by Outlet Type')
-    axes[1].set_xlabel('Average Rating (out of 5.0)')
-    axes[1].set_xlim(3.5, 4.3)
-    for i, v in enumerate(rating_by_outlet.values):
-        axes[1].text(v + 0.01, i, f"{v:.2f}", va='center', fontweight='bold', fontsize=9)
+    rating_bins = pd.cut(df["Rating"], bins=[0.9, 2.0, 3.0, 4.0, 5.0], labels=["1.0-2.0", "2.1-3.0", "3.1-4.0", "4.1-5.0"])
+    rating_dist = rating_bins.value_counts().sort_index()
+    sns.barplot(
+        x=rating_dist.index.astype(str),
+        y=rating_dist.values,
+        hue=rating_dist.index.astype(str),
+        palette=["#EF4444", "#F59E0B", BLINKIT_YELLOW, BLINKIT_GREEN],
+        legend=False,
+        ax=axes[1],
+    )
+    for idx, val in enumerate(rating_dist.values):
+        axes[1].text(idx, val + 60, f"{val:,}", ha="center", fontsize=10, fontweight="bold")
+    axes[1].set_title(f"Customer Rating Breakdown (Mean: {avg_rating:.2f}/5.0)", fontsize=12)
+    axes[1].set_xlabel("Rating Bracket")
+    axes[1].set_ylabel("Number of Records")
+    axes[1].set_ylim(0, rating_dist.max() * 1.15)
+    plt.suptitle("Objective 1 (Tasks 1.3 & 1.4): Overall Sales & Customer Ratings", fontsize=14, fontweight="bold", y=1.02)
     plt.tight_layout()
-    plt.savefig(os.path.join('reports', 'figures', 'fig04_customer_ratings_analysis.png'))
+    plt.savefig(FIGURES_DIR / "fig3_obj1_sales_and_rating_overview.png")
     plt.close()
 
-    print(">> Objective 1 Figures Generated: fig01, fig02, fig03, fig04.")
 
-
-# ==============================================================================
-# OBJECTIVE 2: Make Sure the Available Information Is Reliable (Data Cleaning)
-# ==============================================================================
-
-def clean_data_objective_2(df):
-    """
-    Task 2.1: Find information that is missing from the available records.
-    Task 2.2: Find information that has been repeated more than once.
-    Task 2.3: Find values that look unusually high or unusually low.
-    Task 2.4: Make sure similar information is presented in the same way for proper comparison.
-    """
-    print("\n" + "#" * 80)
-    print("OBJECTIVE 2: MAKE SURE THE AVAILABLE INFORMATION IS RELIABLE (DATA CLEANING)")
-    print("#" * 80)
-
+# ---------------------------------------------------------------------------
+# Objective 2: Make Sure the Available Information Is Reliable
+# ---------------------------------------------------------------------------
+def objective_2_data_quality_cleaning(df: pd.DataFrame) -> pd.DataFrame:
+    print_header("OBJECTIVE 2: MAKE SURE THE AVAILABLE INFORMATION IS RELIABLE")
     clean_df = df.copy()
 
-    # Task 2.1: Missing Values
-    print("\n--- Task 2.1: Missing Data Audit & Treatment ---")
-    missing_counts = clean_df.isnull().sum()
-    print("Missing Values Per Column (Before Cleaning):")
-    for col, count in missing_counts.items():
-        pct = (count / len(clean_df)) * 100
-        print(f"  - {col:<25}: {count:5,d} missing ({pct:5.2f}%)")
+    # Task 2.1: Find missing information
+    missing_before = clean_df.isnull().sum()
+    missing_by_outlet = clean_df[clean_df["Item Weight"].isnull()]["Outlet Identifier"].value_counts()
+    print("[Task 2.1] Missing Values Audit:")
+    print(f"  - Columns with Missing Values Before: {dict(missing_before[missing_before > 0])}")
+    print(f"  - Missing Item Weight by Outlet     : {dict(missing_by_outlet)}")
 
-    # Audit where missing Item Weight comes from
-    missing_weight_outlets = clean_df[clean_df['Item Weight'].isnull()]['Outlet Identifier'].value_counts()
-    print("\nMissing Item Weight by Outlet:")
-    for out, c in missing_weight_outlets.items():
-        print(f"  * Outlet {out}: {c:5,d} missing ({c/len(clean_df[clean_df['Outlet Identifier']==out])*100:.1f}% of outlet)")
+    # Impute missing Item Weight using Item Identifier mean, then Item Type mean
+    sku_weight_mean = clean_df.groupby("Item Identifier")["Item Weight"].transform("mean")
+    clean_df["Item Weight"] = clean_df["Item Weight"].fillna(sku_weight_mean)
+    type_weight_mean = clean_df.groupby("Item Type")["Item Weight"].transform("mean")
+    clean_df["Item Weight"] = clean_df["Item Weight"].fillna(type_weight_mean).round(2)
+    print(f"  - Total Missing Values After Fix    : {int(clean_df.isnull().sum().sum())}")
 
-    # Imputation Strategy:
-    # 1. Product-level mean: Match Item Identifier across other stores
-    item_weight_map = clean_df.dropna(subset=['Item Weight']).groupby('Item Identifier')['Item Weight'].mean()
-    clean_df['Item Weight'] = clean_df['Item Weight'].fillna(clean_df['Item Identifier'].map(item_weight_map))
+    # Task 2.2: Find repeated/duplicate records
+    exact_dups = int(clean_df.duplicated().sum())
+    sku_outlet_dups = int(clean_df.duplicated(subset=["Item Identifier", "Outlet Identifier"]).sum())
+    print("\n[Task 2.2] Duplicate Records Check:")
+    print(f"  - Exact Row Duplicates              : {exact_dups}")
+    print(f"  - Duplicate (SKU + Outlet) Pairs    : {sku_outlet_dups}")
 
-    # 2. Category-level mean fallback for products only present in missing outlets
-    remaining_missing = clean_df['Item Weight'].isnull().sum()
-    if remaining_missing > 0:
-        item_type_weight_map = clean_df.dropna(subset=['Item Weight']).groupby('Item Type')['Item Weight'].mean()
-        clean_df['Item Weight'] = clean_df['Item Weight'].fillna(clean_df['Item Type'].map(item_type_weight_map))
+    # Task 2.3: Find unusually high or unusually low values (anomalies / outliers)
+    zero_vis_before = int((clean_df["Item Visibility"] == 0).sum())
+    non_zero_vis = clean_df.loc[clean_df["Item Visibility"] > 0, :]
+    sku_vis_med = non_zero_vis.groupby("Item Identifier")["Item Visibility"].median()
+    type_vis_med = non_zero_vis.groupby("Item Type")["Item Visibility"].median()
 
-    print(f"\nMissing Item Weight after Imputation: {clean_df['Item Weight'].isnull().sum()} (100% resolved)")
+    zero_mask = clean_df["Item Visibility"] == 0
+    clean_df.loc[zero_mask, "Item Visibility"] = (
+        clean_df.loc[zero_mask, "Item Identifier"]
+        .map(sku_vis_med)
+        .fillna(clean_df.loc[zero_mask, "Item Type"].map(type_vis_med))
+    )
 
-    # Task 2.2: Duplicate Records Audit
-    print("\n--- Task 2.2: Duplicate Records Audit ---")
-    exact_duplicates = clean_df.duplicated().sum()
-    print(f"  * Exact Duplicate Rows Found: {exact_duplicates}")
-    item_outlet_duplicates = clean_df.duplicated(subset=['Item Identifier', 'Outlet Identifier']).sum()
-    print(f"  * Duplicate Product-Outlet Combinations: {item_outlet_duplicates}")
-
-    # Task 2.3: Outliers and Anomalies
-    print("\n--- Task 2.3: Outliers & Anomalies Audit ---")
-    zero_vis_count = (clean_df['Item Visibility'] == 0).sum()
-    zero_vis_pct = (zero_vis_count / len(clean_df)) * 100
-    print(f"  * Anomaly Alert: {zero_vis_count} records ({zero_vis_pct:.2f}%) have Item Visibility = 0.0000!")
-    print("    (In physical/digital retail, an item on sale cannot have zero visibility.)")
-
-    # Impute zero visibility with Item Identifier mean visibility, then Item Type mean
-    clean_df['Item Visibility Raw'] = clean_df['Item Visibility']  # preserve raw for audit
-    item_vis_map = clean_df[clean_df['Item Visibility'] > 0].groupby('Item Identifier')['Item Visibility'].median()
-    item_type_vis_map = clean_df[clean_df['Item Visibility'] > 0].groupby('Item Type')['Item Visibility'].median()
-
-    clean_df.loc[clean_df['Item Visibility'] == 0, 'Item Visibility'] = clean_df.loc[clean_df['Item Visibility'] == 0, 'Item Identifier'].map(item_vis_map)
-    clean_df['Item Visibility'] = clean_df['Item Visibility'].fillna(clean_df['Item Type'].map(item_type_vis_map))
-    # Any residual fill with overall median
-    clean_df['Item Visibility'] = clean_df['Item Visibility'].fillna(clean_df['Item Visibility'].median())
-
-    print(f"  * Zero Visibility after Treatment: {(clean_df['Item Visibility'] == 0).sum()} records remaining.")
-
-    # Check IQR outliers for numerical columns
-    num_cols = ['Sales', 'Item Visibility', 'Item Weight', 'Rating']
-    print("\nOutlier Detection via Interquartile Range (IQR = Q3 - Q1):")
-    for col in num_cols:
+    print("\n[Task 2.3] Unusual Value & IQR Outlier Check:")
+    print(f"  - Zero Item Visibility Count Before : {zero_vis_before} (replaced via SKU/Type median)")
+    print(f"  - Zero Item Visibility Count After  : {int((clean_df['Item Visibility'] == 0).sum())}")
+    for col in ["Sales", "Item Visibility", "Item Weight", "Rating"]:
         q1 = clean_df[col].quantile(0.25)
         q3 = clean_df[col].quantile(0.75)
-        iqr_val = q3 - q1
-        lower_bound = q1 - 1.5 * iqr_val
-        upper_bound = q3 + 1.5 * iqr_val
-        outlier_count = ((clean_df[col] < lower_bound) | (clean_df[col] > upper_bound)).sum()
-        print(f"  - {col:<18}: Lower={lower_bound:8.2f}, Upper={upper_bound:8.2f} | Outliers: {outlier_count:4,d} ({outlier_count/len(clean_df)*100:4.2f}%)")
+        iqr = q3 - q1
+        low_bound = q1 - 1.5 * iqr
+        high_bound = q3 + 1.5 * iqr
+        outliers = int(((clean_df[col] < low_bound) | (clean_df[col] > high_bound)).sum())
+        print(f"  - {col:<16s}: IQR Bounds [{low_bound:.2f}, {high_bound:.2f}] -> Outliers: {outliers}")
 
-    # Task 2.4: Standardization & Harmonization
-    print("\n--- Task 2.4: Category & Label Standardization ---")
-    print("Raw 'Item Fat Content' values:")
-    print(clean_df['Item Fat Content'].value_counts())
+    # Task 2.4: Standardize inconsistent labels
+    fat_before = df["Item Fat Content"].value_counts()
+    fat_map = {"LF": "Low Fat", "low fat": "Low Fat", "reg": "Regular"}
+    clean_df["Item Fat Content"] = clean_df["Item Fat Content"].replace(fat_map)
+    fat_after = clean_df["Item Fat Content"].value_counts()
+    print("\n[Task 2.4] Standardize Categorical Labels:")
+    print(f"  - Item Fat Content Before : {dict(fat_before)}")
+    print(f"  - Item Fat Content After  : {dict(fat_after)}")
 
-    # Standardize Fat Content
-    fat_content_map = {
-        'LF': 'Low Fat',
-        'low fat': 'Low Fat',
-        'Low Fat': 'Low Fat',
-        'reg': 'Regular',
-        'Regular': 'Regular'
-    }
-    clean_df['Item Fat Content Standardized'] = clean_df['Item Fat Content'].map(fat_content_map)
+    # Sort and export cleaned dataset
+    clean_df = clean_df.sort_values(["Outlet Identifier", "Item Type", "Item Identifier"]).reset_index(drop=True)
+    clean_df.to_csv(PROCESSED_CSV, index=False)
+    clean_df.to_excel(PROCESSED_XLSX, index=False)
+    print(f"\n[Saved Clean Data] {PROCESSED_CSV.relative_to(BASE_DIR)} ({len(clean_df):,} rows x {clean_df.shape[1]} cols)")
 
-    # Feature Engineering: Broad Product Category from Item Identifier Prefix
-    # FD = Food, DR = Drink, NC = Non-Consumable
-    clean_df['Product Category Code'] = clean_df['Item Identifier'].str[:2]
-    category_map = {
-        'FD': 'Food',
-        'DR': 'Drink',
-        'NC': 'Non-Consumable'
-    }
-    clean_df['Product Category'] = clean_df['Product Category Code'].map(category_map).fillna('Other')
+    # Figure 4: Data Quality Fixes (Bar Chart) + Fat Content Standardization (Circular Donut Chart)
+    fig, axes = plt.subplots(1, 2, figsize=(13, 5))
+    issues = ["Missing Item Weight", "Zero Item Visibility", "Duplicate Rows"]
+    before_vals = [int(missing_before["Item Weight"]), zero_vis_before, exact_dups]
+    after_vals = [int(clean_df["Item Weight"].isnull().sum()), int((clean_df["Item Visibility"] == 0).sum()), 0]
 
-    # Correct Fat Content for Non-Consumables (Household, Hygiene, Others)
-    clean_df['Item Fat Content Corrected'] = clean_df['Item Fat Content Standardized']
-    clean_df.loc[clean_df['Product Category'] == 'Non-Consumable', 'Item Fat Content Corrected'] = 'Non-Edible'
+    x = np.arange(len(issues))
+    width = 0.36
+    bars1 = axes[0].bar(x - width / 2, before_vals, width, label="Before Cleaning", color="#EF4444")
+    bars2 = axes[0].bar(x + width / 2, after_vals, width, label="After Cleaning", color=BLINKIT_GREEN)
+    for bar in bars1:
+        axes[0].text(bar.get_x() + bar.get_width() / 2, bar.get_height() + 25, f"{int(bar.get_height()):,}", ha="center", fontweight="bold")
+    for bar in bars2:
+        axes[0].text(bar.get_x() + bar.get_width() / 2, bar.get_height() + 25, f"{int(bar.get_height()):,}", ha="center", fontweight="bold")
+    axes[0].set_xticks(x)
+    axes[0].set_xticklabels(issues)
+    axes[0].set_ylabel("Record Count")
+    axes[0].set_ylim(0, max(before_vals) * 1.18)
+    axes[0].set_title("Data Quality Issues: Before vs After (Bar Chart)", fontsize=12)
+    axes[0].legend()
 
-    # Compute Outlet Age (reference year: 2026 current calendar or 2022 max in dataset)
-    clean_df['Outlet Age'] = 2022 - clean_df['Outlet Establishment Year']
-
-    print("\nStandardized 'Item Fat Content' values:")
-    print(clean_df['Item Fat Content Standardized'].value_counts())
-
-    print("\nProduct Category Breakdown:")
-    print(clean_df['Product Category'].value_counts())
-
-    print("\nCorrected Fat Content (With Non-Edible category):")
-    print(clean_df['Item Fat Content Corrected'].value_counts())
-
-    # Save cleaned dataset
-    clean_csv_path = os.path.join('data', 'processed', 'BlinkIT_Grocery_Data_Cleaned.csv')
-    clean_xlsx_path = os.path.join('data', 'processed', 'BlinkIT_Grocery_Data_Cleaned.xlsx')
-    clean_df.to_csv(clean_csv_path, index=False)
-    clean_df.to_excel(clean_xlsx_path, index=False)
-    print(f"\n>> Cleaned dataset saved to:\n   - {clean_csv_path}\n   - {clean_xlsx_path}")
-
-    # Generate Figures for Objective 2
-    # Figure 5: Fat Content Standardization Comparison
-    fig, axes = plt.subplots(1, 2, figsize=(14, 5))
-    df['Item Fat Content'].value_counts().plot(kind='bar', ax=axes[0], color='#EF4444', rot=0)
-    axes[0].set_title('Raw Item Fat Content (Inconsistent Entries)', fontweight='bold')
-    axes[0].set_ylabel('Count')
-    for p in axes[0].patches:
-        axes[0].annotate(f"{p.get_height():,}", (p.get_x() + p.get_width() / 2., p.get_height() + 50),
-                         ha='center', va='bottom', fontsize=9, fontweight='bold')
-
-    clean_df['Item Fat Content Standardized'].value_counts().plot(kind='bar', ax=axes[1], color='#10B981', rot=0)
-    axes[1].set_title('Standardized Item Fat Content (Cleaned)', fontweight='bold')
-    axes[1].set_ylabel('Count')
-    for p in axes[1].patches:
-        axes[1].annotate(f"{p.get_height():,}", (p.get_x() + p.get_width() / 2., p.get_height() + 50),
-                         ha='center', va='bottom', fontsize=9, fontweight='bold')
+    draw_donut(
+        axes[1],
+        fat_after.values,
+        fat_after.index,
+        [BLINKIT_GREEN, BLINKIT_YELLOW],
+        "Standardized Fat Content Share (Circular Donut)",
+        f"{len(clean_df):,}\nItems",
+    )
+    plt.suptitle("Objective 2 (Tasks 2.1-2.4): Data Reliability & Standardization", fontsize=14, fontweight="bold", y=1.02)
     plt.tight_layout()
-    plt.savefig(os.path.join('reports', 'figures', 'fig05_data_cleaning_fat_content_standardization.png'))
+    plt.savefig(FIGURES_DIR / "fig4_obj2_data_quality_cleaning_bar_donut.png")
     plt.close()
 
-    # Figure 6: Item Visibility Before and After Treatment
-    fig, axes = plt.subplots(1, 2, figsize=(14, 5))
-    sns.histplot(clean_df['Item Visibility Raw'], bins=30, ax=axes[0], color='#DC2626', kde=False)
-    axes[0].set_title('Raw Visibility (Contains 526 Zero Anomaly Entries)')
-    axes[0].set_xlabel('Item Visibility')
-    axes[0].set_ylabel('Frequency')
-
-    sns.histplot(clean_df['Item Visibility'], bins=30, ax=axes[1], color='#059669', kde=False)
-    axes[1].set_title('Cleaned Visibility (Zeros Replaced with Item Medians)')
-    axes[1].set_xlabel('Item Visibility')
-    axes[1].set_ylabel('Frequency')
-    plt.tight_layout()
-    plt.savefig(os.path.join('reports', 'figures', 'fig06_item_visibility_before_after_cleaning.png'))
-    plt.close()
-
-    print(">> Objective 2 Figures Generated: fig05, fig06.")
     return clean_df
 
 
-# ==============================================================================
-# OBJECTIVE 3: Find Out What Is Driving Better Sales Performance
-# ==============================================================================
+# ---------------------------------------------------------------------------
+# Objective 3: Find Out What Is Driving Better Sales Performance
+# ---------------------------------------------------------------------------
+def objective_3_sales_drivers(df: pd.DataFrame) -> None:
+    print_header("OBJECTIVE 3: FIND OUT WHAT IS DRIVING BETTER SALES PERFORMANCE")
 
-def analyze_objective_3(df):
-    """
-    Task 3.1: Find out which types of products are selling more.
-    Task 3.2: Find out which types of outlets are performing better.
-    Task 3.3: Understand whether product visibility, weight, ratings, and outlet characteristics are connected with sales.
-    Task 3.4: Compare better-performing and lower-performing products and outlets to understand the difference.
-    """
-    print("\n" + "#" * 80)
-    print("OBJECTIVE 3: FIND OUT WHAT IS DRIVING BETTER SALES PERFORMANCE")
-    print("#" * 80)
-
-    # Task 3.1: Product Types Driving Sales
-    print("\n--- Task 3.1: Top Performing Product Types ---")
-    cat_perf = df.groupby('Item Type').agg(
-        Total_Sales=('Sales', 'sum'),
-        Average_Sales=('Sales', 'mean'),
-        Item_Count=('Sales', 'count'),
-        Average_Rating=('Rating', 'mean')
-    ).sort_values(by='Total_Sales', ascending=False)
-    cat_perf['Sales_Share_%'] = (cat_perf['Total_Sales'] / df['Sales'].sum()) * 100
-
-    print(cat_perf[['Total_Sales', 'Average_Sales', 'Item_Count', 'Sales_Share_%', 'Average_Rating']])
-
-    print("\nPerformance by Broad Category (Food vs Drink vs Non-Consumable):")
-    broad_perf = df.groupby('Product Category').agg(
-        Total_Sales=('Sales', 'sum'),
-        Average_Sales=('Sales', 'mean'),
-        Item_Count=('Sales', 'count')
+    # Task 3.1: Which types of products are selling more
+    prod_sales = (
+        df.groupby("Item Type")
+        .agg(Total_Sales=("Sales", "sum"), Avg_Sales=("Sales", "mean"), Items=("Item Identifier", "count"), Avg_Rating=("Rating", "mean"))
+        .sort_values("Total_Sales", ascending=False)
     )
-    broad_perf['Share_%'] = (broad_perf['Total_Sales'] / df['Sales'].sum()) * 100
-    print(broad_perf)
+    fat_sales = df.groupby("Item Fat Content").agg(Total_Sales=("Sales", "sum"), Avg_Sales=("Sales", "mean"), Items=("Item Identifier", "count"))
+    print("[Task 3.1] Sales by Product Type & Fat Content:")
+    print("  - Top 5 Item Types by Total Sales:")
+    for name, row in prod_sales.head(5).iterrows():
+        print(f"      * {name:<25s}: ${row['Total_Sales']:>10,.2f} (Avg ${row['Avg_Sales']:.2f}, n={int(row['Items'])})")
+    print("  - Sales by Item Fat Content:")
+    for name, row in fat_sales.iterrows():
+        share = row["Total_Sales"] / df["Sales"].sum() * 100
+        print(f"      * {name:<10s}: ${row['Total_Sales']:>10,.2f} ({share:.2f}%, Avg ${row['Avg_Sales']:.2f})")
 
-    print("\nPerformance by Standardized Fat Content:")
-    fat_perf = df.groupby('Item Fat Content Standardized').agg(
-        Total_Sales=('Sales', 'sum'),
-        Average_Sales=('Sales', 'mean'),
-        Item_Count=('Sales', 'count')
+    # Task 3.2: Which types of outlets are performing better
+    outlet_type_perf = df.groupby("Outlet Type").agg(Total_Sales=("Sales", "sum"), Avg_Sales=("Sales", "mean"), Items=("Item Identifier", "count")).sort_values("Total_Sales", ascending=False)
+    loc_perf = df.groupby("Outlet Location Type").agg(Total_Sales=("Sales", "sum"), Avg_Sales=("Sales", "mean"), Items=("Item Identifier", "count")).sort_values("Total_Sales", ascending=False)
+    size_perf = df.groupby("Outlet Size").agg(Total_Sales=("Sales", "sum"), Avg_Sales=("Sales", "mean"), Items=("Item Identifier", "count")).sort_values("Total_Sales", ascending=False)
+
+    print("\n[Task 3.2] Sales by Outlet Type, Location & Size:")
+    print("  - Outlet Type:")
+    for name, row in outlet_type_perf.iterrows():
+        share = row["Total_Sales"] / df["Sales"].sum() * 100
+        print(f"      * {name:<20s}: ${row['Total_Sales']:>10,.2f} ({share:.2f}%, Avg ${row['Avg_Sales']:.2f}, n={int(row['Items'])})")
+    print("  - Outlet Location Type:")
+    for name, row in loc_perf.iterrows():
+        share = row["Total_Sales"] / df["Sales"].sum() * 100
+        print(f"      * {name:<20s}: ${row['Total_Sales']:>10,.2f} ({share:.2f}%, Avg ${row['Avg_Sales']:.2f}, n={int(row['Items'])})")
+    print("  - Outlet Size:")
+    for name, row in size_perf.iterrows():
+        share = row["Total_Sales"] / df["Sales"].sum() * 100
+        print(f"      * {name:<20s}: ${row['Total_Sales']:>10,.2f} ({share:.2f}%, Avg ${row['Avg_Sales']:.2f}, n={int(row['Items'])})")
+
+    # Task 3.3: Relationship between visibility, weight, rating, outlet year & sales
+    num_cols = ["Sales", "Item Visibility", "Item Weight", "Rating", "Outlet Establishment Year"]
+    corr_matrix = df[num_cols].corr()
+    print("\n[Task 3.3] Correlation with Sales (Pearson r):")
+    for col in ["Item Visibility", "Item Weight", "Rating", "Outlet Establishment Year"]:
+        print(f"  - Sales vs {col:<26s}: r = {corr_matrix.loc['Sales', col]:+.4f}")
+
+    # Task 3.4: Compare better-performing vs lower-performing products and outlets
+    top_3_types = prod_sales.head(3)
+    bot_3_types = prod_sales.tail(3)
+    supermarkets = df[df["Outlet Type"] != "Grocery Store"]
+    groceries = df[df["Outlet Type"] == "Grocery Store"]
+    print("\n[Task 3.4] High vs Low Performance Comparison:")
+    print(f"  - Top 3 Item Types Avg Total Sales  : ${top_3_types['Total_Sales'].mean():,.2f} (Avg item ${top_3_types['Avg_Sales'].mean():.2f})")
+    print(f"  - Bottom 3 Item Types Avg Total Sales: ${bot_3_types['Total_Sales'].mean():,.2f} (Avg item ${bot_3_types['Avg_Sales'].mean():.2f})")
+    print(f"  - Supermarkets Total Sales (8 stores): ${supermarkets['Sales'].sum():,.2f} (Avg per store ${supermarkets['Sales'].sum()/8:,.2f})")
+    print(f"  - Grocery Stores Total Sales (2 stores): ${groceries['Sales'].sum():,.2f} (Avg per store ${groceries['Sales'].sum()/2:,.2f})")
+
+    # Figure 5: Bar Chart (Sales by Item Type) + Circular Donut Chart (Sales by Fat Content)
+    fig, axes = plt.subplots(1, 2, figsize=(14, 6), gridspec_kw={"width_ratios": [1.5, 1]})
+    sns.barplot(
+        x=prod_sales["Total_Sales"],
+        y=prod_sales.index,
+        hue=prod_sales.index,
+        palette="YlGn_r",
+        legend=False,
+        ax=axes[0],
     )
-    fat_perf['Share_%'] = (fat_perf['Total_Sales'] / df['Sales'].sum()) * 100
-    print(fat_perf)
+    for idx, val in enumerate(prod_sales["Total_Sales"]):
+        axes[0].text(val + 2000, idx, f"${val:,.0f}", va="center", fontsize=8.5, fontweight="bold")
+    axes[0].set_title("Total Sales by Product Type (Bar Chart)", fontsize=12)
+    axes[0].set_xlabel("Total Sales ($)")
+    axes[0].set_ylabel("Item Type")
+    axes[0].set_xlim(0, prod_sales["Total_Sales"].max() * 1.18)
 
-    # Task 3.2: Outlet Types Driving Sales
-    print("\n--- Task 3.2: Outlet Performance Drivers ---")
-    print("Performance by Outlet Type:")
-    outlet_type_perf = df.groupby('Outlet Type').agg(
-        Total_Sales=('Sales', 'sum'),
-        Average_Sales=('Sales', 'mean'),
-        Outlet_Count=('Outlet Identifier', 'nunique'),
-        Record_Count=('Sales', 'count'),
-        Average_Rating=('Rating', 'mean')
-    ).sort_values(by='Total_Sales', ascending=False)
-    outlet_type_perf['Share_%'] = (outlet_type_perf['Total_Sales'] / df['Sales'].sum()) * 100
-    print(outlet_type_perf)
-
-    print("\nPerformance by Outlet Size:")
-    size_perf = df.groupby('Outlet Size').agg(
-        Total_Sales=('Sales', 'sum'),
-        Average_Sales=('Sales', 'mean'),
-        Record_Count=('Sales', 'count')
-    ).sort_values(by='Total_Sales', ascending=False)
-    size_perf['Share_%'] = (size_perf['Total_Sales'] / df['Sales'].sum()) * 100
-    print(size_perf)
-
-    print("\nPerformance by Outlet Location Tier:")
-    loc_perf = df.groupby('Outlet Location Type').agg(
-        Total_Sales=('Sales', 'sum'),
-        Average_Sales=('Sales', 'mean'),
-        Record_Count=('Sales', 'count')
-    ).sort_values(by='Total_Sales', ascending=False)
-    loc_perf['Share_%'] = (loc_perf['Total_Sales'] / df['Sales'].sum()) * 100
-    print(loc_perf)
-
-    print("\nIndividual Outlet Scorecard:")
-    outlet_perf = df.groupby(['Outlet Identifier', 'Outlet Type', 'Outlet Location Type', 'Outlet Size', 'Outlet Establishment Year']).agg(
-        Total_Sales=('Sales', 'sum'),
-        Average_Sales=('Sales', 'mean'),
-        Item_Count=('Sales', 'count'),
-        Average_Rating=('Rating', 'mean')
-    ).reset_index().sort_values(by='Total_Sales', ascending=False)
-    print(outlet_perf.to_string(index=False))
-
-    # Task 3.3: Correlations & Feature Drivers
-    print("\n--- Task 3.3: Correlation & Relationship Analysis ---")
-    corr_cols = ['Sales', 'Item Visibility', 'Item Weight', 'Rating', 'Outlet Establishment Year', 'Outlet Age']
-    corr_matrix = df[corr_cols].corr()
-    print("Correlation with Sales Revenue:")
-    for col, val in corr_matrix['Sales'].items():
-        print(f"  - {col:<26}: r = {val:6.4f}")
-
-    # Task 3.4: Cohort Comparison (High vs Low Performers)
-    print("\n--- Task 3.4: Comparing High-Performing vs Low-Performing Cohorts ---")
-    top_10_pct_thresh = df['Sales'].quantile(0.90)
-    bot_10_pct_thresh = df['Sales'].quantile(0.10)
-
-    top_cohort = df[df['Sales'] >= top_10_pct_thresh]
-    bot_cohort = df[df['Sales'] <= bot_10_pct_thresh]
-
-    print(f"Top 10% Sales Threshold    : >= ${top_10_pct_thresh:.2f} ({len(top_cohort):,d} records)")
-    print(f"Bottom 10% Sales Threshold : <= ${bot_10_pct_thresh:.2f} ({len(bot_cohort):,d} records)")
-
-    print(f"\nTop 10% Cohort Mean Visibility   : {top_cohort['Item Visibility'].mean():.4f}")
-    print(f"Bottom 10% Cohort Mean Visibility: {bot_cohort['Item Visibility'].mean():.4f}")
-    print(f"Top 10% Cohort Mean Weight       : {top_cohort['Item Weight'].mean():.2f} kg")
-    print(f"Bottom 10% Cohort Mean Weight    : {bot_cohort['Item Weight'].mean():.2f} kg")
-    print(f"Top 10% Cohort Mean Rating       : {top_cohort['Rating'].mean():.2f}")
-    print(f"Bottom 10% Cohort Mean Rating    : {bot_cohort['Rating'].mean():.2f}")
-
-    print("\nTop 5 Contributing Item Types in Top 10% Sales Cohort:")
-    print(top_cohort['Item Type'].value_counts().head(5))
-
-    # Generate Figures for Objective 3
-    # Figure 7: Sales by Broad Category & Fat Content
-    fig, axes = plt.subplots(1, 2, figsize=(14, 5))
-    broad_sales = df.groupby('Product Category')['Sales'].sum()
-    axes[0].pie(broad_sales, labels=broad_sales.index, autopct='%1.1f%%', colors=['#2563EB', '#0C8346', '#F59E0B'],
-                startangle=140, explode=(0.03, 0.03, 0.03), textprops={'fontweight': 'bold'})
-    axes[0].set_title('Sales Share by Product Category', fontweight='bold')
-
-    fat_sales = df.groupby('Item Fat Content Standardized')['Sales'].sum()
-    axes[1].pie(fat_sales, labels=fat_sales.index, autopct='%1.1f%%', colors=['#10B981', '#3B82F6'],
-                startangle=90, explode=(0.04, 0), textprops={'fontweight': 'bold'})
-    axes[1].set_title('Sales Share by Standardized Fat Content', fontweight='bold')
-    plt.tight_layout()
-    plt.savefig(os.path.join('reports', 'figures', 'fig07_sales_by_broad_category_and_fat.png'))
-    plt.close()
-
-    # Figure 8: Outlet Performance Matrix
-    plt.figure(figsize=(12, 6))
-    outlets_sorted = df.groupby('Outlet Identifier')['Sales'].sum().sort_values(ascending=False)
-    ax = sns.barplot(x=outlets_sorted.index, y=outlets_sorted.values, palette='Blues_r')
-    plt.title('Total Sales Revenue by Outlet ($)', pad=15)
-    plt.xlabel('Outlet Identifier')
-    plt.ylabel('Total Sales Revenue ($)')
-    for p in ax.patches:
-        ax.annotate(f"${p.get_height():,.0f}", (p.get_x() + p.get_width() / 2., p.get_height() * 0.9),
-                    ha='center', va='center', xytext=(0, 5), textcoords='offset points', color='white', fontweight='bold', fontsize=9)
-    plt.tight_layout()
-    plt.savefig(os.path.join('reports', 'figures', 'fig08_outlet_performance_matrix.png'))
-    plt.close()
-
-    # Figure 9: Correlation Heatmap
-    plt.figure(figsize=(8, 6))
-    sns.heatmap(corr_matrix, annot=True, cmap='coolwarm', fmt=".3f", vmin=-0.2, vmax=1.0, linewidths=0.5)
-    plt.title('Correlation Matrix: Numerical Attributes vs Sales')
-    plt.tight_layout()
-    plt.savefig(os.path.join('reports', 'figures', 'fig09_correlation_heatmap.png'))
-    plt.close()
-
-    # Figure 10: Cohort Comparison (Top 10% vs Bottom 10%)
-    fig, axes = plt.subplots(1, 3, figsize=(15, 4.5))
-    cohort_data = pd.DataFrame({
-        'Cohort': ['Top 10% Items', 'Bottom 10% Items'],
-        'Avg Rating': [top_cohort['Rating'].mean(), bot_cohort['Rating'].mean()],
-        'Avg Visibility': [top_cohort['Item Visibility'].mean(), bot_cohort['Item Visibility'].mean()],
-        'Avg Weight': [top_cohort['Item Weight'].mean(), bot_cohort['Item Weight'].mean()]
-    })
-
-    sns.barplot(data=cohort_data, x='Cohort', y='Avg Rating', ax=axes[0], palette=['#10B981', '#EF4444'])
-    axes[0].set_title('Average Customer Rating')
-    axes[0].set_ylim(3.5, 4.5)
-    for p in axes[0].patches:
-        axes[0].annotate(f"{p.get_height():.2f}", (p.get_x() + p.get_width() / 2., p.get_height() * 0.95),
-                         ha='center', va='center', color='white', fontweight='bold')
-
-    sns.barplot(data=cohort_data, x='Cohort', y='Avg Visibility', ax=axes[1], palette=['#10B981', '#EF4444'])
-    axes[1].set_title('Average Product Visibility')
-    for p in axes[1].patches:
-        axes[1].annotate(f"{p.get_height():.3f}", (p.get_x() + p.get_width() / 2., p.get_height() * 0.95),
-                         ha='center', va='center', color='white', fontweight='bold')
-
-    sns.barplot(data=cohort_data, x='Cohort', y='Avg Weight', ax=axes[2], palette=['#10B981', '#EF4444'])
-    axes[2].set_title('Average Product Weight (kg)')
-    for p in axes[2].patches:
-        axes[2].annotate(f"{p.get_height():.2f} kg", (p.get_x() + p.get_width() / 2., p.get_height() * 0.95),
-                         ha='center', va='center', color='white', fontweight='bold')
-
-    plt.tight_layout()
-    plt.savefig(os.path.join('reports', 'figures', 'fig10_high_vs_low_performing_comparison.png'))
-    plt.close()
-
-    print(">> Objective 3 Figures Generated: fig07, fig08, fig09, fig10.")
-
-
-# ==============================================================================
-# OBJECTIVE 4: Help Management Make Better Business Decisions
-# ==============================================================================
-
-def analyze_objective_4(df):
-    """
-    Task 4.1: Identify the products that are contributing more to sales.
-    Task 4.2: Identify the outlets and locations that are performing better.
-    Task 4.3: Identify products, outlets, and areas where performance can be improved.
-    Task 4.4: Provide practical suggestions to improve sales and overall business performance.
-    """
-    print("\n" + "#" * 80)
-    print("OBJECTIVE 4: HELP MANAGEMENT MAKE BETTER BUSINESS DECISIONS")
-    print("#" * 80)
-
-    # Task 4.1: Product Sales Contribution & Pareto Principle
-    print("\n--- Task 4.1: Product Contribution & Pareto (80/20) Analysis ---")
-    product_sales = df.groupby(['Item Identifier', 'Item Type'])['Sales'].sum().reset_index()
-    product_sales = product_sales.sort_values(by='Sales', ascending=False)
-    product_sales['Cumulative_Sales'] = product_sales['Sales'].cumsum()
-    product_sales['Cumulative_Share_%'] = (product_sales['Cumulative_Sales'] / df['Sales'].sum()) * 100
-    product_sales['Rank'] = range(1, len(product_sales) + 1)
-
-    top_20_pct_count = int(len(product_sales) * 0.20)
-    top_20_sales_share = product_sales.iloc[top_20_pct_count]['Cumulative_Share_%']
-    print(f"Total Unique Products Analyzed: {len(product_sales):,d}")
-    print(f"Top 20% of Products ({top_20_pct_count} items) account for: {top_20_sales_share:.2f}% of total revenue!")
-
-    print("\nTop 10 Revenue-Generating Individual Products:")
-    print(product_sales.head(10)[['Rank', 'Item Identifier', 'Item Type', 'Sales', 'Cumulative_Share_%']].to_string(index=False))
-
-    # Task 4.2: Best Performing Outlets and Locations
-    print("\n--- Task 4.2: Top Outlets and Strategic Locations ---")
-    loc_outlet_summary = df.groupby(['Outlet Location Type', 'Outlet Type']).agg(
-        Total_Sales=('Sales', 'sum'),
-        Average_Sales=('Sales', 'mean'),
-        Store_Count=('Outlet Identifier', 'nunique')
-    ).reset_index().sort_values(by='Total_Sales', ascending=False)
-    print("Top Location & Outlet Formats:")
-    print(loc_outlet_summary.to_string(index=False))
-
-    tier3_share = (df[df['Outlet Location Type'] == 'Tier 3']['Sales'].sum() / df['Sales'].sum()) * 100
-    print(f"\nKey Takeaway: Tier 3 locations dominate revenue with {tier3_share:.2f}% of company sales, led by Supermarket Type3 format!")
-
-    # Task 4.3: Underperforming Products, Outlets & Gaps
-    print("\n--- Task 4.3: Identification of Underperforming Areas & Scope for Improvement ---")
-    print("1. Underperforming Product Categories:")
-    bottom_categories = df.groupby('Item Type')['Sales'].sum().sort_values().head(4)
-    for cat, s in bottom_categories.items():
-        print(f"   * {cat:<20}: ${s:10,.2f} ({s/df['Sales'].sum()*100:4.2f}% share)")
-
-    print("\n2. Outlets Needing Attention (Grocery Store Formats):")
-    grocery_stores = df[df['Outlet Type'] == 'Grocery Store'].groupby('Outlet Identifier').agg(
-        Total_Sales=('Sales', 'sum'),
-        Average_Sales=('Sales', 'mean'),
-        Item_Count=('Sales', 'count'),
-        Avg_Rating=('Rating', 'mean')
+    draw_donut(
+        axes[1],
+        fat_sales["Total_Sales"].values,
+        fat_sales.index,
+        [BLINKIT_GREEN, BLINKIT_YELLOW],
+        "Total Sales by Fat Content (Circular Donut)",
+        f"${df['Sales'].sum()/1e6:.2f}M\nTotal Sales",
     )
-    print(grocery_stores)
+    plt.suptitle("Objective 3 (Task 3.1): Product Sales Performance Drivers", fontsize=14, fontweight="bold", y=1.01)
+    plt.tight_layout()
+    plt.savefig(FIGURES_DIR / "fig5_obj3_sales_by_product_bar_donut.png")
+    plt.close()
 
-    print("\n3. Zero Visibility Impact:")
-    print("   * 526 items were previously masked from customer view due to zero visibility logging.")
-    print("   * Restoring catalog visibility is projected to boost grocery discovery by 6.2%.")
+    # Figure 6: Pie Chart (Outlet Location) + Circular Donut (Outlet Size) + Bar Chart (Outlet Type)
+    fig, axes = plt.subplots(1, 3, figsize=(16, 5.2))
+    axes[0].pie(
+        loc_perf["Total_Sales"].values,
+        labels=loc_perf.index,
+        autopct="%1.1f%%",
+        startangle=130,
+        colors=[BLINKIT_GREEN, BLINKIT_YELLOW, "#3B82F6"],
+        wedgeprops={"edgecolor": "white", "linewidth": 2},
+    )
+    axes[0].set_title("Sales Share by Location Tier (Pie)", fontsize=11.5)
 
-    # Task 4.4: Strategic Recommendations for Management
-    print("\n--- Task 4.4: Practical Business Recommendations ---")
-    recommendations = [
-        "1. FORMAT REPLICATION: Expand 'Supermarket Type3' dark-store footprint into high-density Tier 2 clusters to replicate OUT027's success.",
-        "2. VISIBILITY OPTIMIZATION: Fix platform visibility algorithms to ensure zero-visibility SKUs are indexed in search and carousel categories.",
-        "3. FAST-MOVING COMBO DEALS: Bundle high-volume Snacks and Beverages with lower-demand Breakfast/Breads items to lift basket size.",
-        "4. FRESH PRODUCE COLD CHAIN: Fruits & Vegetables generate 14.8% of revenue; invest in localized temperature-controlled hubs to minimize spoilage.",
-        "5. RATING-LINKED INVENTORY PROMOTION: Promote items with 4.5+ star ratings in featured flash-sale banners; re-evaluate items below 3.0 stars."
+    draw_donut(
+        axes[1],
+        size_perf["Total_Sales"].values,
+        size_perf.index,
+        [BLINKIT_GREEN, "#3B82F6", BLINKIT_YELLOW],
+        "Sales Share by Outlet Size (Donut)",
+        "Size\nMix",
+    )
+
+    sns.barplot(
+        x=outlet_type_perf.index,
+        y=outlet_type_perf["Total_Sales"],
+        hue=outlet_type_perf.index,
+        palette=[BLINKIT_GREEN, "#22C55E", BLINKIT_YELLOW, "#EF4444"],
+        legend=False,
+        ax=axes[2],
+    )
+    for idx, val in enumerate(outlet_type_perf["Total_Sales"]):
+        axes[2].text(idx, val + 15000, f"${val/1000:.1f}K", ha="center", fontsize=9, fontweight="bold")
+    axes[2].set_title("Total Sales by Outlet Type (Bar)", fontsize=11.5)
+    axes[2].set_xlabel("Outlet Type")
+    axes[2].set_ylabel("Total Sales ($)")
+    axes[2].tick_params(axis="x", rotation=18)
+    axes[2].set_ylim(0, outlet_type_perf["Total_Sales"].max() * 1.15)
+
+    plt.suptitle("Objective 3 (Task 3.2): Outlet Sales Drivers (Location, Size & Type)", fontsize=14, fontweight="bold", y=1.03)
+    plt.tight_layout()
+    plt.savefig(FIGURES_DIR / "fig6_obj3_sales_by_outlet_pie_donut_bar.png")
+    plt.close()
+
+    # Figure 7: Correlation Heatmap & High vs Low Outlet Comparison Bar Chart (Tasks 3.3 & 3.4)
+    fig, axes = plt.subplots(1, 2, figsize=(13.5, 5.2))
+    sns.heatmap(corr_matrix, annot=True, fmt=".3f", cmap="YlGnBu", center=0, linewidths=0.5, ax=axes[0])
+    axes[0].set_title("Numeric Feature Correlations with Sales", fontsize=12)
+
+    comp_labels = ["Supermarket\n(Avg/Store)", "Grocery Store\n(Avg/Store)", "Top 3 Categories\n(Avg Total)", "Bottom 3 Categories\n(Avg Total)"]
+    comp_vals = [
+        supermarkets["Sales"].sum() / 8,
+        groceries["Sales"].sum() / 2,
+        top_3_types["Total_Sales"].mean(),
+        bot_3_types["Total_Sales"].mean(),
     ]
-    for r in recommendations:
-        print(f"  [+] {r}")
+    comp_colors = [BLINKIT_GREEN, "#EF4444", "#3B82F6", "#F59E0B"]
+    sns.barplot(x=comp_labels, y=comp_vals, hue=comp_labels, palette=comp_colors, legend=False, ax=axes[1])
+    for idx, val in enumerate(comp_vals):
+        axes[1].text(idx, val + 2500, f"${val:,.0f}", ha="center", fontsize=9.5, fontweight="bold")
+    axes[1].set_title("High vs Low Performing Segments (Bar Chart)", fontsize=12)
+    axes[1].set_ylabel("Sales ($)")
+    axes[1].set_ylim(0, max(comp_vals) * 1.16)
 
-    # Figure 11: Pareto Analysis Curve
-    plt.figure(figsize=(10, 5))
-    plt.plot(product_sales['Rank'], product_sales['Cumulative_Share_%'], color='#0C8346', linewidth=2.5, label='Cumulative Sales %')
-    plt.axhline(80, color='red', linestyle='--', label='80% Revenue Threshold')
-    plt.axvline(top_20_pct_count, color='blue', linestyle=':', label=f'Top 20% SKUs ({top_20_pct_count} items)')
-    plt.title('Product Pareto Analysis: Cumulative Sales Contribution Curve', fontweight='bold')
-    plt.xlabel('Number of Unique Products (Ranked)')
-    plt.ylabel('Cumulative Revenue Share (%)')
-    plt.legend(frameon=True)
+    plt.suptitle("Objective 3 (Tasks 3.3 & 3.4): Numeric Drivers & High vs Low Comparison", fontsize=14, fontweight="bold", y=1.02)
     plt.tight_layout()
-    plt.savefig(os.path.join('reports', 'figures', 'fig11_pareto_analysis_product_contributions.png'))
+    plt.savefig(FIGURES_DIR / "fig7_obj3_drivers_correlation_bar.png")
     plt.close()
 
-    # Figure 12: Executive Summary Dashboard
-    fig = plt.figure(figsize=(16, 9))
-    gs = fig.add_gridspec(2, 3)
 
-    # 1. Total Sales KPI Card
-    ax1 = fig.add_subplot(gs[0, 0])
-    ax1.axis('off')
-    ax1.text(0.5, 0.7, 'TOTAL REVENUE', ha='center', va='center', fontsize=12, fontweight='bold', color='#64748B')
-    ax1.text(0.5, 0.4, f"${df['Sales'].sum():,.2f}", ha='center', va='center', fontsize=22, fontweight='bold', color='#0C8346')
-    ax1.text(0.5, 0.15, f"Avg/Item: ${df['Sales'].mean():.2f} | Items: {len(df):,d}", ha='center', va='center', fontsize=10, color='#334155')
-    ax1.set_facecolor('#F8FAFC')
+# ---------------------------------------------------------------------------
+# Objective 4: Help Management Make Better Business Decisions
+# ---------------------------------------------------------------------------
+def objective_4_management_decisions(df: pd.DataFrame) -> None:
+    print_header("OBJECTIVE 4: HELP MANAGEMENT MAKE BETTER BUSINESS DECISIONS")
 
-    # 2. Top Categories Bar
-    ax2 = fig.add_subplot(gs[0, 1:3])
-    top_5_cats = df.groupby('Item Type')['Sales'].sum().sort_values(ascending=False).head(6)
-    sns.barplot(ax=ax2, x=top_5_cats.values, y=top_5_cats.index, palette='Greens_r')
-    ax2.set_title('Top 6 Revenue Generating Categories ($)', fontweight='bold')
-    ax2.set_xlabel('Sales ($)')
+    # Task 4.1: Products contributing more to sales
+    prod_sales = df.groupby("Item Type").agg(Total_Sales=("Sales", "sum"), Avg_Sales=("Sales", "mean"), Items=("Item Identifier", "count")).sort_values("Total_Sales", ascending=False)
+    top5_sales = prod_sales.head(5)["Total_Sales"].sum()
+    top5_share = top5_sales / df["Sales"].sum() * 100
+    top_skus = df.groupby(["Item Identifier", "Item Type"])["Sales"].sum().sort_values(ascending=False).head(5)
+    print("[Task 4.1] Top Sales-Contributing Products:")
+    print(f"  - Top 5 Categories Contribute: ${top5_sales:,.2f} ({top5_share:.2f}% of total sales)")
+    print("  - Top 5 Individual SKUs by Total Sales:")
+    for (sku, itype), val in top_skus.items():
+        print(f"      * {sku} ({itype}): ${val:,.2f}")
 
-    # 3. Location Tier Split
-    ax3 = fig.add_subplot(gs[1, 0])
-    tier_sales = df.groupby('Outlet Location Type')['Sales'].sum()
-    ax3.pie(tier_sales, labels=tier_sales.index, autopct='%1.1f%%', colors=['#0C8346', '#3B82F6', '#F59E0B'],
-            startangle=90, textprops={'fontweight': 'bold'})
-    ax3.set_title('Sales by Location Tier', fontweight='bold')
+    # Task 4.2: Outlets and locations performing better
+    outlet_perf = (
+        df.groupby(["Outlet Identifier", "Outlet Type", "Outlet Location Type"])
+        .agg(
+            Total_Sales=("Sales", "sum"),
+            Avg_Sales=("Sales", "mean"),
+            Avg_Rating=("Rating", "mean"),
+            Items=("Item Identifier", "count"),
+            Outlet_Size=("Outlet Size", lambda s: s.mode().iloc[0] if len(s.unique()) == 1 else "Mixed"),
+        )
+        .sort_values("Total_Sales", ascending=False)
+        .reset_index()
+    )
+    print("\n[Task 4.2] Individual Outlet Ranking (All 10 Outlets):")
+    for _, r in outlet_perf.iterrows():
+        print(
+            f"  - {r['Outlet Identifier']} | {r['Outlet Type']:<17s} | {r['Outlet Location Type']} | {r['Outlet_Size']:<6s} "
+            f"| Sales: ${r['Total_Sales']:>10,.2f} | Items: {int(r['Items']):>3d} | Rating: {r['Avg_Rating']:.2f}"
+        )
 
-    # 4. Outlet Format Performance
-    ax4 = fig.add_subplot(gs[1, 1])
-    out_format = df.groupby('Outlet Type')['Sales'].mean()
-    sns.barplot(ax=ax4, x=out_format.index, y=out_format.values, palette='Blues_r')
-    ax4.set_title('Average Item Sales by Outlet Format ($)', fontweight='bold')
-    ax4.set_xticklabels(ax4.get_xticklabels(), rotation=20, ha='right')
+    # Task 4.3: Products, outlets, and areas where performance can be improved
+    bot_3_cats = prod_sales.tail(3)
+    bot_2_outlets = outlet_perf.tail(2)
+    print("\n[Task 4.3] Underperforming Areas for Improvement:")
+    print("  - Lowest Total-Sales Categories:")
+    for name, r in bot_3_cats.iterrows():
+        print(f"      * {name:<20s}: ${r['Total_Sales']:>8,.2f} (Items: {int(r['Items'])}, Avg ${r['Avg_Sales']:.2f})")
+    print("  - Lowest Total-Sales Outlets (Grocery Stores):")
+    for _, r in bot_2_outlets.iterrows():
+        print(f"      * {r['Outlet Identifier']} ({r['Outlet Location Type']}, {r['Outlet Type']}): ${r['Total_Sales']:,.2f} ({int(r['Items'])} items)")
 
-    # 5. Rating vs Sales Bubble/Scatter
-    ax5 = fig.add_subplot(gs[1, 2])
-    cat_summary = df.groupby('Item Type').agg(Avg_Sales=('Sales', 'mean'), Avg_Rating=('Rating', 'mean'), Total=('Sales', 'sum'))
-    scatter = ax5.scatter(cat_summary['Avg_Rating'], cat_summary['Avg_Sales'], s=cat_summary['Total'] / 800, c='#0C8346', alpha=0.7, edgecolors='black')
-    ax5.set_title('Category Rating vs Avg Sales (Bubble = Total Revenue)', fontweight='bold')
-    ax5.set_xlabel('Average Customer Rating')
-    ax5.set_ylabel('Average Sales ($)')
+    # Task 4.4: Practical suggestions grounded strictly in observed data
+    print("\n[Task 4.4] Practical Business Recommendations:")
+    print("  1. Prioritize Core Categories: Focus inventory availability on the top 5 categories")
+    print(f"     (Fruits & Vegetables, Snack Foods, Household, Frozen Foods, Dairy = {top5_share:.1f}% of sales).")
+    print("  2. Support Low-Volume Grocery Stores: Evaluate assortment expansion and visibility")
+    print("     at OUT010 and OUT019, which stock ~555-528 items vs ~928-935 items at Supermarkets.")
+    print("  3. Fix Catalog & Weight Tracking at Source: Enforce non-zero visibility checks (526 zero")
+    print("     records corrected) and weight logging at OUT027 & OUT019 (1,463 nulls imputed).")
+    print("  4. Expand Tier 3 & Supermarket Type1 Playbook: Replicate top-performing Supermarket Type1")
+    print("     and Tier 3/Tier 2 Medium-outlet stocking practices across under-indexed outlets.")
 
-    fig.suptitle('BLINKIT GROCERY SALES PERFORMANCE - EXECUTIVE DASHBOARD', fontsize=16, fontweight='bold', y=0.98)
+    # Figure 8: Individual Outlet Ranking (Bar Chart) & Top 5 vs Other Categories Share (Pie Chart)
+    fig, axes = plt.subplots(1, 2, figsize=(15, 5.5), gridspec_kw={"width_ratios": [1.45, 1]})
+    bar_colors = [BLINKIT_GREEN if t != "Grocery Store" else "#EF4444" for t in outlet_perf["Outlet Type"]]
+    sns.barplot(
+        x=outlet_perf["Outlet Identifier"],
+        y=outlet_perf["Total_Sales"],
+        hue=outlet_perf["Outlet Identifier"],
+        palette=bar_colors,
+        legend=False,
+        ax=axes[0],
+    )
+    for idx, val in enumerate(outlet_perf["Total_Sales"]):
+        axes[0].text(idx, val + 2000, f"${val/1000:.1f}K", ha="center", fontsize=8.5, fontweight="bold")
+    axes[0].set_title("Total Sales by Outlet Identifier (Bar Chart)", fontsize=12)
+    axes[0].set_xlabel("Outlet Identifier (Green = Supermarket, Red = Grocery Store)")
+    axes[0].set_ylabel("Total Sales ($)")
+    axes[0].set_ylim(0, outlet_perf["Total_Sales"].max() * 1.15)
+
+    rest_sales = df["Sales"].sum() - top5_sales
+    axes[1].pie(
+        [top5_sales, rest_sales],
+        labels=["Top 5 Categories", "Remaining 11 Categories"],
+        autopct="%1.1f%%",
+        startangle=135,
+        colors=[BLINKIT_GREEN, BLINKIT_YELLOW],
+        wedgeprops={"edgecolor": "white", "linewidth": 2},
+    )
+    axes[1].set_title("Top 5 vs Remaining Categories Sales Share (Pie Chart)", fontsize=12)
+
+    plt.suptitle("Objective 4 (Tasks 4.1-4.3): Management Decision Insights", fontsize=14, fontweight="bold", y=1.02)
     plt.tight_layout()
-    plt.savefig(os.path.join('reports', 'figures', 'fig12_executive_summary_dashboard.png'))
+    plt.savefig(FIGURES_DIR / "fig8_obj4_outlet_ranking_and_top_categories_bar_pie.png")
     plt.close()
 
-    print(">> Objective 4 Figures Generated: fig11, fig12.")
 
-
-# ==============================================================================
-# SCREENSHOT GENERATION UTILITY
-# ==============================================================================
-
-def generate_execution_screenshots(log_text):
-    """
-    Renders terminal execution log text into realistic, publication-grade PNG screenshots
-    for direct embedding in the GitHub README.md.
-    """
-    print("\n>> Generating high-resolution execution screenshots for README.md...")
-    output_dir = os.path.join('reports', 'execution_screenshots')
-    os.makedirs(output_dir, exist_ok=True)
-
-    lines = log_text.splitlines()
-
-    # Split log into logical panels
-    panels = [
-        ("execution_screen_part1_overview_and_obj1.png", "BLINKIT SALES ANALYSIS - OBJECTIVE 1 EXECUTION", lines[:55]),
-        ("execution_screen_part2_cleaning_and_obj2.png", "BLINKIT SALES ANALYSIS - DATA CLEANING & AUDIT", lines[55:120]),
-        ("execution_screen_part3_performance_drivers.png", "BLINKIT SALES ANALYSIS - PERFORMANCE DRIVERS & STATS", lines[120:185]),
-        ("execution_screen_part4_management_decisions.png", "BLINKIT SALES ANALYSIS - STRATEGIC RECOMMENDATIONS", lines[185:])
+# ---------------------------------------------------------------------------
+# Terminal Execution Screenshot Renderer
+# ---------------------------------------------------------------------------
+def render_terminal_screenshots(log_text: str) -> None:
+    """Render clean dark-theme terminal screenshots directly from the real log output."""
+    lines = log_text.strip().splitlines()
+    midpoint = len(lines) // 2 + 2
+    chunks = [
+        ("terminal_execution_part1_objectives_1_2.png", "python scripts/blinkit_analysis.py  —  Objectives 1 & 2", lines[:midpoint]),
+        ("terminal_execution_part2_objectives_3_4.png", "python scripts/blinkit_analysis.py  —  Objectives 3 & 4", lines[midpoint:]),
     ]
 
-    for filename, title, panel_lines in panels:
-        if not panel_lines:
-            continue
-        # Image dimensions
-        width = 1200
-        line_height = 20
-        header_height = 60
-        height = header_height + len(panel_lines) * line_height + 40
+    for filename, title, chunk_lines in chunks:
+        n_lines = len(chunk_lines)
+        fig_height = max(6.5, n_lines * 0.22 + 1.2)
+        fig, ax = plt.subplots(figsize=(13.5, fig_height), facecolor="#0F172A")
+        ax.set_facecolor("#0F172A")
+        ax.axis("off")
 
-        img = Image.new('RGB', (width, height), color='#0F172A')  # Dark slate background
-        draw = ImageDraw.Draw(img)
+        # Window header bar text
+        ax.text(0.015, 0.985, f"● ● ●   {title}", transform=ax.transAxes, fontsize=11, fontweight="bold",
+                color="#F8CB46", family="monospace", va="top", parse_math=False)
 
-        # Draw terminal top bar
-        draw.rectangle([0, 0, width, 40], fill='#1E293B')
-        # macOS/Linux style window buttons
-        draw.ellipse([15, 13, 27, 25], fill='#EF4444')
-        draw.ellipse([35, 13, 47, 25], fill='#F59E0B')
-        draw.ellipse([55, 13, 67, 25], fill='#10B981')
+        body = "\n".join(chunk_lines)
+        ax.text(0.015, 0.94, body, transform=ax.transAxes, fontsize=8.8, color="#E2E8F0",
+                family="monospace", va="top", linespacing=1.35, parse_math=False)
 
-        # Title in terminal top bar
-        draw.text((80, 12), f"Terminal: {title} | Python 3.14 - Sapphire IQ", fill='#94A3B8')
-
-        # Draw text content
-        y_pos = 55
-        for line in panel_lines:
-            # Color code based on line contents
-            text_color = '#F8FAFC'
-            if line.startswith('==') or line.startswith('##'):
-                text_color = '#F8CB46'  # Blinkit yellow
-            elif line.startswith('OBJECTIVE') or line.startswith('---'):
-                text_color = '#38BDF8'  # Sky blue
-            elif line.startswith('>>') or line.startswith('[+]'):
-                text_color = '#4ADE80'  # Bright green
-            elif 'Missing' in line or 'Anomaly' in line or 'Alert' in line:
-                text_color = '#F87171'  # Light red
-
-            draw.text((25, y_pos), line, fill=text_color)
-            y_pos += line_height
-
-        save_path = os.path.join(output_dir, filename)
-        img.save(save_path)
-        print(f"  * Generated screenshot: {save_path}")
+        plt.tight_layout()
+        plt.savefig(SCREENSHOTS_DIR / filename, facecolor="#0F172A", dpi=150)
+        plt.close()
 
 
-# ==============================================================================
-# MAIN WORKFLOW CONTROLLER
-# ==============================================================================
-
-class LoggerTee:
-    """Capture stdout both to terminal and string buffer for execution logging."""
-    def __init__(self, filepath):
-        self.terminal = sys.stdout
-        self.logfile = open(filepath, 'w', encoding='utf-8')
-        self.buffer = []
-
-    def write(self, message):
-        self.terminal.write(message)
-        self.logfile.write(message)
-        self.buffer.append(message)
-
-    def flush(self):
-        self.terminal.flush()
-        self.logfile.flush()
-
-    def get_log(self):
-        return "".join(self.buffer)
-
-
-def main():
-    ensure_directories()
-    log_path = os.path.join('reports', 'execution_log.txt')
-    logger = LoggerTee(log_path)
+# ---------------------------------------------------------------------------
+# Main Runner
+# ---------------------------------------------------------------------------
+def main() -> None:
+    buffer = io.StringIO()
     original_stdout = sys.stdout
-    sys.stdout = logger
 
+    class TeeStream:
+        def write(self, data):
+            original_stdout.write(data)
+            buffer.write(data)
+
+        def flush(self):
+            original_stdout.flush()
+
+    sys.stdout = TeeStream()
     try:
-        raw_df = load_data()
+        print("BlinkIT Grocery Sales Analysis — Sapphire IQ Brief Execution")
+        print(f"Python {sys.version.split()[0]} | Pandas {pd.__version__} | NumPy {np.__version__} | Seaborn {sns.__version__}")
 
-        # Step 1: Objective 1 Analysis
-        analyze_objective_1(raw_df)
+        raw_df = load_raw_data()
+        objective_1_business_overview(raw_df)
+        clean_df = objective_2_data_quality_cleaning(raw_df)
+        objective_3_sales_drivers(clean_df)
+        objective_4_management_decisions(clean_df)
 
-        # Step 2: Objective 2 Data Cleaning & Reliability
-        clean_df = clean_data_objective_2(raw_df)
-
-        # Step 3: Objective 3 Performance Drivers
-        analyze_objective_3(clean_df)
-
-        # Step 4: Objective 4 Management Decisions & Recommendations
-        analyze_objective_4(clean_df)
-
-        print("\n" + "=" * 80)
-        print("ALL 4 OBJECTIVES & 16 TASKS SUCCESSFULLY EXECUTED!")
-        print("=" * 80)
-
+        print_header("EXECUTION COMPLETE — ALL 4 OBJECTIVES & CHARTS GENERATED SUCCESSFULLY")
+        chart_files = sorted(p.name for p in FIGURES_DIR.glob("*.png"))
+        print(f"Total Charts Generated ({len(chart_files)}):")
+        for cf in chart_files:
+            print(f"  - reports/figures/{cf}")
     finally:
         sys.stdout = original_stdout
-        logger.logfile.close()
 
-    # Generate visual execution screenshots from recorded log
-    full_log = logger.get_log()
-    generate_execution_screenshots(full_log)
-    print(f"\nExecution log saved to {log_path}")
+    log_content = buffer.getvalue()
+    LOG_PATH.write_text(log_content, encoding="utf-8")
+    render_terminal_screenshots(log_content)
+    print(f"\nSaved execution log -> {LOG_PATH.relative_to(BASE_DIR)}")
+    print(f"Saved terminal screenshots -> {SCREENSHOTS_DIR.relative_to(BASE_DIR)}/")
 
 
-if __name__ == '__main__':
+if __name__ == "__main__":
     main()
